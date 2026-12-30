@@ -1,0 +1,246 @@
+name: Build ZWRT F7005MV3 (plugins)
+
+on:
+  schedule:
+    # UTC 17:00 = 北京时间次日 01:00
+    - cron: '0 17 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force rebuild even if this upstream commit was already released'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zwrt-f7005mv3-build
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: fxfall/ZWRT
+  UPSTREAM_BRANCH: next
+  DEVICE_PROFILE: zte_f7005mv3
+
+jobs:
+  check:
+    name: Check upstream updates
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      upstream_sha: ${{ steps.check.outputs.upstream_sha }}
+      short_sha: ${{ steps.check.outputs.short_sha }}
+    steps:
+      - name: Compare upstream HEAD with existing releases
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          set -euo pipefail
+          UPSTREAM_SHA=$(git ls-remote "https://github.com/${UPSTREAM_REPO}.git" "refs/heads/${UPSTREAM_BRANCH}" | awk '{print $1}')
+          test -n "$UPSTREAM_SHA"
+          SHORT_SHA="${UPSTREAM_SHA:0:10}"
+          echo "upstream_sha=${UPSTREAM_SHA}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Upstream HEAD (${UPSTREAM_BRANCH}): ${UPSTREAM_SHA}"
+
+          if [ "$FORCE" = "true" ]; then
+            echo "Force rebuild requested."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Tag format: zwrt-zte_f7005mv3-next-r<rev>-<short_sha>
+          # We don't know <rev> yet, so search release tags for the short SHA.
+          if gh release list -R "${{ github.repository }}" --limit 100 --json tagName \
+               --jq '.[].tagName' | grep -q -- "-${SHORT_SHA}$"; then
+            echo "Release for ${SHORT_SHA} already exists. Skipping."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New upstream commit. Building."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build plugin firmware
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: write
+    env:
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: file_macro,locale,time_macros
+      CCACHE_MAXSIZE: 2.5G
+    steps:
+      - name: Maximize runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+          docker image prune -a -f || true
+          df -h
+
+      - name: Install build dependencies (official list)
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ca-certificates ccache clang cmake cpio curl device-tree-compiler file \
+            flex gawk gcc-multilib g++-multilib genisoimage gettext git gperf haveged \
+            help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev \
+            libgmp3-dev libgnutls28-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev \
+            libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev lld llvm \
+            ninja-build p7zip p7zip-full patch pkgconf python3 python3-docutils python3-pip \
+            python3-ply python3-pyelftools python3-setuptools re2c rsync scons \
+            squashfs-tools swig texinfo unzip wget xmlto xxd xz-utils zlib1g-dev zstd
+
+      - name: Clone upstream ZWRT at checked commit
+        env:
+          UPSTREAM_SHA: ${{ needs.check.outputs.upstream_sha }}
+        run: |
+          git clone --branch "$UPSTREAM_BRANCH" --single-branch \
+            "https://github.com/${UPSTREAM_REPO}.git" zwrt
+          cd zwrt
+          git checkout -B "$UPSTREAM_BRANCH" "$UPSTREAM_SHA"
+          git branch --set-upstream-to="origin/${UPSTREAM_BRANCH}" "$UPSTREAM_BRANCH"
+          echo "HEAD: $(git rev-parse HEAD)"
+          echo "Version: $(./scripts/getver.sh)"
+
+      - name: Restore ccache & dl cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            zwrt/.ccache
+            zwrt/dl
+          key: zwrt-f7005mv3-${{ github.run_id }}
+          restore-keys: |
+            zwrt-f7005mv3-
+
+      - name: Update & install feeds
+        working-directory: zwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          # luci-app-lxc is vendored in the upstream tree; drop the feed copy
+          ./scripts/feeds uninstall luci-app-lxc || true
+
+      - name: Point fwupdate OTA repo to this repository
+        working-directory: zwrt
+        run: |
+          sed -i "s|option repo 'cnjn/immortalwrt'|option repo '${{ github.repository }}'|" \
+            package/utils/fwupdate/files/fwupdate.config
+          grep -q "option repo '${{ github.repository }}'" \
+            package/utils/fwupdate/files/fwupdate.config
+          echo "fwupdate OTA repo set to ${{ github.repository }}"
+
+      - name: Configure F7005MV3 with all official optional plugins
+        working-directory: zwrt
+        run: |
+          cat > .config <<'EOF'
+          CONFIG_TARGET_zte=y
+          CONFIG_TARGET_zte_zx279133=y
+          CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y
+          CONFIG_DEVEL=y
+          CONFIG_CCACHE=y
+          CONFIG_BPF_TOOLCHAIN_HOST=y
+          CONFIG_KERNEL_DEBUG_INFO=y
+          # CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
+          CONFIG_KERNEL_DEBUG_INFO_BTF=y
+          CONFIG_PACKAGE_zte-audit=y
+          CONFIG_PACKAGE_luci-app-zte-audit=y
+          CONFIG_PACKAGE_zmesh=y
+          CONFIG_PACKAGE_luci-app-zmesh=y
+          CONFIG_PACKAGE_luci-app-zte-iptv=y
+          CONFIG_PACKAGE_zte-iptv-omcproxy=y
+          CONFIG_PACKAGE_zte-iptv-msd=y
+          CONFIG_PACKAGE_luci-app-prism=y
+          CONFIG_PACKAGE_luci-app-flowproxy=y
+          CONFIG_PACKAGE_luci-app-lumen=y
+          CONFIG_PACKAGE_dae=y
+          CONFIG_PACKAGE_mcfast=y
+          CONFIG_PACKAGE_fwupdate=y
+          CONFIG_PACKAGE_luci-app-fwupdate=y
+          CONFIG_PACKAGE_luci-app-lxc=y
+          CONFIG_PACKAGE_luci-theme-aerowrt=y
+          EOF
+          make defconfig
+
+          # defconfig silently drops unknown/unmet packages: assert everything stuck
+          fail=0
+          for pkg in zte-audit luci-app-zte-audit zmesh luci-app-zmesh \
+                     luci-app-zte-iptv zte-iptv-omcproxy zte-iptv-msd \
+                     luci-app-prism luci-app-flowproxy luci-app-lumen \
+                     dae mcfast fwupdate luci-app-fwupdate luci-app-lxc \
+                     luci-theme-aerowrt; do
+            if ! grep -q "^CONFIG_PACKAGE_${pkg}=y" .config; then
+              echo "::error::Package ${pkg} was dropped by defconfig"
+              fail=1
+            fi
+          done
+          grep -q '^CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y' .config || fail=1
+          [ "$fail" -eq 0 ] || exit 1
+          echo "All official plugins selected."
+
+      - name: Download package sources
+        working-directory: zwrt
+        run: |
+          make download -j8 || make download -j1 V=s
+          find dl -maxdepth 1 -type f -size -1024c -delete
+
+      - name: Compile firmware
+        working-directory: zwrt
+        run: |
+          export CCACHE_DIR="$PWD/.ccache"
+          ccache -z || true
+          echo "Building with $(nproc) cores..."
+          if ! make -j"$(nproc)"; then
+            echo "Parallel build failed; retrying single-threaded with V=s..."
+            make -j1 V=s
+          fi
+          ccache -s || true
+
+      - name: Collect firmware and checksums
+        id: collect
+        working-directory: zwrt
+        env:
+          SHORT_SHA: ${{ needs.check.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="bin/targets/zte/zx279133"
+          GITVER=$(./scripts/getver.sh)
+          mkdir -p release_files
+
+          mapfile -t images < <(find "$OUT_DIR" -maxdepth 1 -type f -name '*-sysupgrade.bin' | sort)
+          if [ "${#images[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 sysupgrade image, found ${#images[@]}: ${images[*]}"
+            exit 1
+          fi
+          cp "${images[0]}" "release_files/zwrt-f7005mv3-plugins-${GITVER}.bin"
+          cp .config "release_files/zwrt-f7005mv3-plugins-${GITVER}.config"
+          cp "$OUT_DIR"/*.manifest "release_files/zwrt-f7005mv3-plugins-${GITVER}.manifest" 2>/dev/null || true
+          (cd release_files && sha256sum ./* > sha256sums.txt)
+          ls -lh release_files
+          cat release_files/sha256sums.txt
+          echo "gitver=${GITVER}" >> "$GITHUB_OUTPUT"
+          echo "tag=zwrt-${DEVICE_PROFILE}-${UPSTREAM_BRANCH}-${GITVER}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        working-directory: zwrt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITVER: ${{ steps.collect.outputs.gitver }}
+          TAG: ${{ steps.collect.outputs.tag }}
+          UPSTREAM_SHA: ${{ needs.check.outputs.upstream_sha }}
+        run: |
+          # Replace an existing release for the same tag (force rebuilds)
+          gh release delete "$TAG" -R "${{ github.repository }}" --yes --cleanup-tag || true
+          gh release create "$TAG" release_files/* \
+            -R "${{ github.repository }}" \
+            --target "${{ github.ref_name }}" \
+            --title "ZWRT ${DEVICE_PROFILE} 插件版 (${UPSTREAM_BRANCH} @ ${GITVER})" \
+            --notes "Automated build from upstream \`${UPSTREAM_REPO}\` \`${UPSTREAM_BRANCH}\` (\`${GITVER}\`, commit \`${UPSTREAM_SHA}\`) for ZTE F7005MV3, with all official optional plugins. fwupdate OTA points to this repository. Verify downloads with \`sha256sums.txt\`."
