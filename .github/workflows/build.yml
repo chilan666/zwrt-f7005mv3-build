@@ -11,6 +11,61 @@ on:
         required: false
         default: false
         type: boolean
+      zte_audit:
+        description: 'zte-audit + luci-app-zte-audit（L7 行为审计）'
+        required: false
+        default: true
+        type: boolean
+      zte_iptv:
+        description: 'luci-app-zte-iptv（IPTV 套件）'
+        required: false
+        default: true
+        type: boolean
+      lumen:
+        description: 'luci-app-lumen（DDNS/ACME/反向代理）'
+        required: false
+        default: true
+        type: boolean
+      dae:
+        description: 'dae（eBPF 透明代理）'
+        required: false
+        default: true
+        type: boolean
+      mcfast:
+        description: 'mcfast（eBPF 组播转发）'
+        required: false
+        default: true
+        type: boolean
+      fwupdate:
+        description: 'fwupdate + luci-app-fwupdate（在线升级）'
+        required: false
+        default: true
+        type: boolean
+      zmesh:
+        description: 'zmesh + luci-app-zmesh（Mesh 主控）'
+        required: false
+        default: false
+        type: boolean
+      lxc:
+        description: 'luci-app-lxc（LXC 容器管理）'
+        required: false
+        default: false
+        type: boolean
+      prism:
+        description: 'luci-app-prism（策略路由）'
+        required: false
+        default: false
+        type: boolean
+      flowproxy:
+        description: 'luci-app-flowproxy（分流面板）'
+        required: false
+        default: false
+        type: boolean
+      aerowrt:
+        description: 'luci-theme-aerowrt（主题）'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -126,11 +181,18 @@ jobs:
 
       - name: Update & install feeds
         working-directory: zwrt
+        env:
+          PLUGIN_LXC: ${{ inputs.lxc == true }}
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          if [ "$PLUGIN_LXC" = "true" ]; then
+            # luci-app-lxc is vendored in the upstream tree; drop the feed copy
+            ./scripts/feeds uninstall luci-app-lxc || true
+          fi
 
       - name: Point fwupdate OTA repo to this repository
+        if: inputs.fwupdate != false
         working-directory: zwrt
         run: |
           sed -i "s|option repo 'cnjn/immortalwrt'|option repo '${{ github.repository }}'|" \
@@ -139,8 +201,20 @@ jobs:
             package/utils/fwupdate/files/fwupdate.config
           echo "fwupdate OTA repo set to ${{ github.repository }}"
 
-      - name: Configure F7005MV3 with all official optional plugins
+      - name: Configure F7005MV3 with selected plugins
         working-directory: zwrt
+        env:
+          PLUGIN_ZTE_AUDIT: ${{ inputs.zte_audit != false }}
+          PLUGIN_ZTE_IPTV: ${{ inputs.zte_iptv != false }}
+          PLUGIN_LUMEN: ${{ inputs.lumen != false }}
+          PLUGIN_DAE: ${{ inputs.dae != false }}
+          PLUGIN_MCFAST: ${{ inputs.mcfast != false }}
+          PLUGIN_FWUPDATE: ${{ inputs.fwupdate != false }}
+          PLUGIN_ZMESH: ${{ inputs.zmesh == true }}
+          PLUGIN_LXC: ${{ inputs.lxc == true }}
+          PLUGIN_PRISM: ${{ inputs.prism == true }}
+          PLUGIN_FLOWPROXY: ${{ inputs.flowproxy == true }}
+          PLUGIN_AEROWRT: ${{ inputs.aerowrt == true }}
         run: |
           cat > .config <<'EOF'
           CONFIG_TARGET_zte=y
@@ -148,29 +222,39 @@ jobs:
           CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y
           CONFIG_DEVEL=y
           CONFIG_CCACHE=y
+          EOF
+
+          # BPF/BTF needed by dae/mcfast
+          if [ "$PLUGIN_DAE" = "true" ] || [ "$PLUGIN_MCFAST" = "true" ]; then
+            cat >> .config <<'EOF'
           CONFIG_BPF_TOOLCHAIN_HOST=y
           CONFIG_KERNEL_DEBUG_INFO=y
           # CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
           CONFIG_KERNEL_DEBUG_INFO_BTF=y
-          CONFIG_PACKAGE_zte-audit=y
-          CONFIG_PACKAGE_luci-app-zte-audit=y
-          CONFIG_PACKAGE_luci-app-zte-iptv=y
-          CONFIG_PACKAGE_zte-iptv-omcproxy=y
-          CONFIG_PACKAGE_zte-iptv-msd=y
-          CONFIG_PACKAGE_luci-app-lumen=y
-          CONFIG_PACKAGE_dae=y
-          CONFIG_PACKAGE_mcfast=y
-          CONFIG_PACKAGE_fwupdate=y
-          CONFIG_PACKAGE_luci-app-fwupdate=y
           EOF
+          fi
+
+          pkgs=""
+          add() { echo "CONFIG_PACKAGE_$1=y" >> .config; pkgs="$pkgs $1"; }
+          [ "$PLUGIN_ZTE_AUDIT" = "true" ] && { add zte-audit; add luci-app-zte-audit; }
+          [ "$PLUGIN_ZTE_IPTV" = "true" ] && { add luci-app-zte-iptv; add zte-iptv-omcproxy; add zte-iptv-msd; }
+          [ "$PLUGIN_LUMEN" = "true" ] && add luci-app-lumen
+          [ "$PLUGIN_DAE" = "true" ] && add dae
+          [ "$PLUGIN_MCFAST" = "true" ] && add mcfast
+          [ "$PLUGIN_FWUPDATE" = "true" ] && { add fwupdate; add luci-app-fwupdate; }
+          [ "$PLUGIN_ZMESH" = "true" ] && { add zmeshd; add luci-app-zmesh; }
+          # luci-app-lxc needs xz-utils when TAR_XZ is on, else defconfig drops it
+          [ "$PLUGIN_LXC" = "true" ] && { add luci-app-lxc; add xz-utils; }
+          [ "$PLUGIN_PRISM" = "true" ] && add luci-app-prism
+          [ "$PLUGIN_FLOWPROXY" = "true" ] && add luci-app-flowproxy
+          [ "$PLUGIN_AEROWRT" = "true" ] && add luci-theme-aerowrt
+          echo "Selected packages:$pkgs"
+
           make defconfig
 
           # defconfig silently drops unknown/unmet packages: assert everything stuck
           fail=0
-          for pkg in zte-audit luci-app-zte-audit \
-                     luci-app-zte-iptv zte-iptv-omcproxy zte-iptv-msd \
-                     luci-app-lumen \
-                     dae mcfast fwupdate luci-app-fwupdate; do
+          for pkg in $pkgs; do
             if ! grep -q "^CONFIG_PACKAGE_${pkg}=y" .config; then
               echo "::error::Package ${pkg} was dropped by defconfig"
               fail=1
@@ -178,7 +262,7 @@ jobs:
           done
           grep -q '^CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y' .config || fail=1
           [ "$fail" -eq 0 ] || exit 1
-          echo "All official plugins selected."
+          echo "All selected plugins are in the config."
 
       - name: Download package sources
         working-directory: zwrt
@@ -237,4 +321,4 @@ jobs:
             -R "${{ github.repository }}" \
             --target "${{ github.ref_name }}" \
             --title "ZWRT ${DEVICE_PROFILE} 插件版 (${UPSTREAM_BRANCH} @ ${GITVER})" \
-            --notes "Automated build from upstream \`${UPSTREAM_REPO}\` \`${UPSTREAM_BRANCH}\` (\`${GITVER}\`, commit \`${UPSTREAM_SHA}\`) for ZTE F7005MV3, with all official optional plugins. fwupdate OTA points to this repository. Verify downloads with \`sha256sums.txt\`."
+            --notes "Automated build from upstream \`${UPSTREAM_REPO}\` \`${UPSTREAM_BRANCH}\` (\`${GITVER}\`, commit \`${UPSTREAM_SHA}\`) for ZTE F7005MV3, with selected official optional plugins. fwupdate OTA points to this repository. Verify downloads with \`sha256sums.txt\`."
