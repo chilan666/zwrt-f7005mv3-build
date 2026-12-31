@@ -157,14 +157,11 @@ jobs:
           CONFIG_PACKAGE_luci-app-zte-iptv=y
           CONFIG_PACKAGE_zte-iptv-omcproxy=y
           CONFIG_PACKAGE_zte-iptv-msd=y
-          CONFIG_PACKAGE_luci-app-prism=y
-          CONFIG_PACKAGE_luci-app-flowproxy=y
           CONFIG_PACKAGE_luci-app-lumen=y
           CONFIG_PACKAGE_dae=y
           CONFIG_PACKAGE_mcfast=y
           CONFIG_PACKAGE_fwupdate=y
           CONFIG_PACKAGE_luci-app-fwupdate=y
-          CONFIG_PACKAGE_luci-theme-aerowrt=y
           EOF
           make defconfig
 
@@ -172,9 +169,8 @@ jobs:
           fail=0
           for pkg in zte-audit luci-app-zte-audit \
                      luci-app-zte-iptv zte-iptv-omcproxy zte-iptv-msd \
-                     luci-app-prism luci-app-flowproxy luci-app-lumen \
-                     dae mcfast fwupdate luci-app-fwupdate \
-                     luci-theme-aerowrt; do
+                     luci-app-lumen \
+                     dae mcfast fwupdate luci-app-fwupdate; do
             if ! grep -q "^CONFIG_PACKAGE_${pkg}=y" .config; then
               echo "::error::Package ${pkg} was dropped by defconfig"
               fail=1
