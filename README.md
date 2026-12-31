@@ -9,7 +9,7 @@ ZTE F7005MV3 的 ZWRT 固件自动编译仓库（插件版）。
 
 ## 内置可选插件
 
-按官方[插件矩阵](https://github.com/fxfall/ZWRT/blob/master/docs/build-and-packages/packages-matrix.md)勾选以下插件（F7005MV3 无 Wi-Fi，不含 zmesh；不含 luci-app-lxc、luci-app-prism、luci-app-flowproxy、luci-theme-aerowrt）：
+按官方[插件矩阵](https://github.com/fxfall/ZWRT/blob/master/docs/build-and-packages/packages-matrix.md)勾选以下插件：
 
 | 插件 | 作用 |
 | :--- | :--- |
@@ -19,3 +19,15 @@ ZTE F7005MV3 的 ZWRT 固件自动编译仓库（插件版）。
 | `dae` | 基于 eBPF 的高性能透明代理核心 |
 | `mcfast` | 基于 eBPF 的组播入口高速转发服务 |
 | `fwupdate` + `luci-app-fwupdate` | GitHub Releases 固件新版本检测与在线一键升级工具（OTA 仓库指向本仓库） |
+
+## 未勾选的可选插件
+
+以下官方可选插件未编入本固件：
+
+| 插件 | 作用 |
+| :--- | :--- |
+| `zmesh` + `luci-app-zmesh` | 跨平台 Mesh 主控中心：模块化协议翻译器（`zmeshd` + `libzmeshd_ir` + `zmesh-ctl`），支持 OpenWrt `ubus`、EasyMesh/prplMesh、FTTR 与跨平台漫游控制（F7005MV3 无 Wi-Fi，不需要） |
+| `luci-app-lxc` | LXC 轻量级 Linux 容器 LuCI Web 管理界面 |
+| `luci-app-prism` | 智能策略路由与 NPU 直通桥（Prism）：联动 `kmod-npu-tun` XDP 直通与 NNP FakeIP/TUN 硬件分流、大陆 CIDR 绕行保活硬件流表、转发链 QUIC UDP/443 精细阻断及 BTTL SEC 状态监控 |
+| `luci-app-flowproxy` | FlowProxy 分流与遥测控制面板：采用共享内存遥测与广告过滤规则联动 |
+| `luci-theme-aerowrt` | AeroWRT 视觉主题 |
