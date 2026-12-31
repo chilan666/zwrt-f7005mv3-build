@@ -129,8 +129,6 @@ jobs:
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          # luci-app-lxc is vendored in the upstream tree; drop the feed copy
-          ./scripts/feeds uninstall luci-app-lxc || true
 
       - name: Point fwupdate OTA repo to this repository
         working-directory: zwrt
@@ -156,8 +154,6 @@ jobs:
           CONFIG_KERNEL_DEBUG_INFO_BTF=y
           CONFIG_PACKAGE_zte-audit=y
           CONFIG_PACKAGE_luci-app-zte-audit=y
-          CONFIG_PACKAGE_zmeshd=y
-          CONFIG_PACKAGE_luci-app-zmesh=y
           CONFIG_PACKAGE_luci-app-zte-iptv=y
           CONFIG_PACKAGE_zte-iptv-omcproxy=y
           CONFIG_PACKAGE_zte-iptv-msd=y
@@ -168,18 +164,16 @@ jobs:
           CONFIG_PACKAGE_mcfast=y
           CONFIG_PACKAGE_fwupdate=y
           CONFIG_PACKAGE_luci-app-fwupdate=y
-          CONFIG_PACKAGE_luci-app-lxc=y
-          CONFIG_PACKAGE_xz-utils=y
           CONFIG_PACKAGE_luci-theme-aerowrt=y
           EOF
           make defconfig
 
           # defconfig silently drops unknown/unmet packages: assert everything stuck
           fail=0
-          for pkg in zte-audit luci-app-zte-audit zmeshd luci-app-zmesh \
+          for pkg in zte-audit luci-app-zte-audit \
                      luci-app-zte-iptv zte-iptv-omcproxy zte-iptv-msd \
                      luci-app-prism luci-app-flowproxy luci-app-lumen \
-                     dae mcfast fwupdate luci-app-fwupdate luci-app-lxc \
+                     dae mcfast fwupdate luci-app-fwupdate \
                      luci-theme-aerowrt; do
             if ! grep -q "^CONFIG_PACKAGE_${pkg}=y" .config; then
               echo "::error::Package ${pkg} was dropped by defconfig"
