@@ -3,13 +3,13 @@
 ZTE F7005MV3 的 ZWRT 固件自动编译仓库（插件版）。
 
 - 上游源码：[fxfall/ZWRT](https://github.com/fxfall/ZWRT) `master` 分支
-- 每天北京时间 01:00 检查上游新提交，有更新才编译；也可手动触发（可强制重编）
+- 每天北京时间 01:00 检查上游新提交，有更新才编译；也可手动触发（可强制重编，并可自由勾选本次编译的插件，默认勾选见下表）
 - fwupdate 的 OTA 仓库已指向本仓库，可在路由器后台在线升级
 - Release 附带固件、`.config`、manifest 和 `sha256sums.txt` 校验文件
 
-## 内置可选插件
+## 默认勾选的插件
 
-按官方[插件矩阵](https://github.com/fxfall/ZWRT/blob/master/docs/build-and-packages/packages-matrix.md)勾选以下插件：
+按官方[插件矩阵](https://github.com/fxfall/ZWRT/blob/master/docs/build-and-packages/packages-matrix.md)，以下插件默认编入：
 
 | 插件 | 作用 |
 | :--- | :--- |
@@ -20,9 +20,9 @@ ZTE F7005MV3 的 ZWRT 固件自动编译仓库（插件版）。
 | `mcfast` | 基于 eBPF 的组播入口高速转发服务 |
 | `fwupdate` + `luci-app-fwupdate` | GitHub Releases 固件新版本检测与在线一键升级工具（OTA 仓库指向本仓库） |
 
-## 未勾选的可选插件
+## 默认不勾选的插件
 
-以下官方可选插件未编入本固件：
+以下官方可选插件默认不编入，手动触发 workflow 时可勾选加入：
 
 | 插件 | 作用 |
 | :--- | :--- |
