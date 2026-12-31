@@ -156,7 +156,7 @@ jobs:
           CONFIG_KERNEL_DEBUG_INFO_BTF=y
           CONFIG_PACKAGE_zte-audit=y
           CONFIG_PACKAGE_luci-app-zte-audit=y
-          CONFIG_PACKAGE_zmesh=y
+          CONFIG_PACKAGE_zmeshd=y
           CONFIG_PACKAGE_luci-app-zmesh=y
           CONFIG_PACKAGE_luci-app-zte-iptv=y
           CONFIG_PACKAGE_zte-iptv-omcproxy=y
@@ -169,13 +169,14 @@ jobs:
           CONFIG_PACKAGE_fwupdate=y
           CONFIG_PACKAGE_luci-app-fwupdate=y
           CONFIG_PACKAGE_luci-app-lxc=y
+          CONFIG_PACKAGE_xz-utils=y
           CONFIG_PACKAGE_luci-theme-aerowrt=y
           EOF
           make defconfig
 
           # defconfig silently drops unknown/unmet packages: assert everything stuck
           fail=0
-          for pkg in zte-audit luci-app-zte-audit zmesh luci-app-zmesh \
+          for pkg in zte-audit luci-app-zte-audit zmeshd luci-app-zmesh \
                      luci-app-zte-iptv zte-iptv-omcproxy zte-iptv-msd \
                      luci-app-prism luci-app-flowproxy luci-app-lumen \
                      dae mcfast fwupdate luci-app-fwupdate luci-app-lxc \
