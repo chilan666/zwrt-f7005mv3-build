@@ -9,7 +9,7 @@ ZTE F7005MV3 的 ZWRT 固件自动编译仓库（插件版）。
 
 ## 内置可选插件
 
-按官方[插件矩阵](https://github.com/fxfall/ZWRT/blob/master/docs/build-and-packages/packages-matrix.md)勾选以下插件（F7005MV3 无 Wi-Fi，不含 zmesh；不含 luci-app-lxc、luci-app-prism、luci-app-flowproxy）：
+按官方[插件矩阵](https://github.com/fxfall/ZWRT/blob/master/docs/build-and-packages/packages-matrix.md)勾选以下插件（F7005MV3 无 Wi-Fi，不含 zmesh；不含 luci-app-lxc、luci-app-prism、luci-app-flowproxy、luci-theme-aerowrt）：
 
 | 插件 | 作用 |
 | :--- | :--- |
@@ -19,4 +19,3 @@ ZTE F7005MV3 的 ZWRT 固件自动编译仓库（插件版）。
 | `dae` | 基于 eBPF 的高性能透明代理核心 |
 | `mcfast` | 基于 eBPF 的组播入口高速转发服务 |
 | `fwupdate` + `luci-app-fwupdate` | GitHub Releases 固件新版本检测与在线一键升级工具（OTA 仓库指向本仓库） |
-| `luci-theme-aerowrt` | AeroWRT 视觉主题 |
