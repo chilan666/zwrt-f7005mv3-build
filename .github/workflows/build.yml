@@ -329,9 +329,6 @@ jobs:
             exit 1
           fi
           cp "${images[0]}" "release_files/zwrt-f7005mv3-plugins-${GITVER}.bin"
-          cp .config "release_files/zwrt-f7005mv3-plugins-${GITVER}.config"
-          cp selected-plugins.md "release_files/zwrt-f7005mv3-plugins-${GITVER}.selected-plugins.md"
-          cp "$OUT_DIR"/*.manifest "release_files/zwrt-f7005mv3-plugins-${GITVER}.manifest" 2>/dev/null || true
           (cd release_files && sha256sum ./* > sha256sums.txt)
           ls -lh release_files
           cat release_files/sha256sums.txt
