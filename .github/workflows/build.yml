@@ -269,6 +269,31 @@ jobs:
           [ "$fail" -eq 0 ] || exit 1
           echo "All selected plugins are in the config."
 
+          # Record what this build actually selected (manual or scheduled),
+          # so every run/release shows it instead of relying on defaults.
+          {
+            echo "## Selected optional plugins"
+            echo ""
+            echo "- Trigger: \`$EVENT_NAME\`"
+            echo "- Packages:${pkgs:- (none)}"
+            echo ""
+            echo "| Plugin | Selected |"
+            echo "| :--- | :---: |"
+            row() { if [ "$2" = "true" ]; then mark="✅"; else mark="—"; fi; echo "| $1 | $mark |"; }
+            row "zte-audit" "$PLUGIN_ZTE_AUDIT"
+            row "zte-iptv" "$PLUGIN_ZTE_IPTV"
+            row "lumen" "$PLUGIN_LUMEN"
+            row "dae" "$PLUGIN_DAE"
+            row "mcfast" "$PLUGIN_MCFAST"
+            row "fwupdate" "$PLUGIN_FWUPDATE"
+            row "zmesh" "$PLUGIN_ZMESH"
+            row "lxc" "$PLUGIN_LXC"
+            row "prism" "$PLUGIN_PRISM"
+            row "flowproxy" "$PLUGIN_FLOWPROXY"
+            row "aerowrt" "$PLUGIN_AEROWRT"
+          } | tee selected-plugins.md >> "$GITHUB_STEP_SUMMARY"
+          cat selected-plugins.md
+
       - name: Download package sources
         working-directory: zwrt
         run: |
@@ -305,6 +330,7 @@ jobs:
           fi
           cp "${images[0]}" "release_files/zwrt-f7005mv3-plugins-${GITVER}.bin"
           cp .config "release_files/zwrt-f7005mv3-plugins-${GITVER}.config"
+          cp selected-plugins.md "release_files/zwrt-f7005mv3-plugins-${GITVER}.selected-plugins.md"
           cp "$OUT_DIR"/*.manifest "release_files/zwrt-f7005mv3-plugins-${GITVER}.manifest" 2>/dev/null || true
           (cd release_files && sha256sum ./* > sha256sums.txt)
           ls -lh release_files
@@ -322,8 +348,13 @@ jobs:
         run: |
           # Replace an existing release for the same tag (force rebuilds)
           gh release delete "$TAG" -R "${{ github.repository }}" --yes --cleanup-tag || true
+          {
+            echo "Automated build from upstream \`${UPSTREAM_REPO}\` \`${UPSTREAM_BRANCH}\` (\`${GITVER}\`, commit \`${UPSTREAM_SHA}\`) for ZTE F7005MV3. fwupdate OTA points to this repository. Verify downloads with \`sha256sums.txt\`."
+            echo ""
+            cat selected-plugins.md
+          } > release_notes.md
           gh release create "$TAG" release_files/* \
             -R "${{ github.repository }}" \
             --target "${{ github.ref_name }}" \
             --title "ZWRT ${DEVICE_PROFILE} 插件版 (${UPSTREAM_BRANCH} @ ${GITVER})" \
-            --notes "Automated build from upstream \`${UPSTREAM_REPO}\` \`${UPSTREAM_BRANCH}\` (\`${GITVER}\`, commit \`${UPSTREAM_SHA}\`) for ZTE F7005MV3, with selected official optional plugins. fwupdate OTA points to this repository. Verify downloads with \`sha256sums.txt\`."
+            --notes-file release_notes.md
