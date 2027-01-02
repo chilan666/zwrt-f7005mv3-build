@@ -133,7 +133,7 @@ jobs:
     env:
       CCACHE_COMPILERCHECK: content
       CCACHE_SLOPPINESS: file_macro,locale,time_macros
-      CCACHE_MAXSIZE: 2.5G
+      CCACHE_MAXSIZE: 6G
     steps:
       - name: Maximize runner disk space
         run: |
@@ -170,7 +170,7 @@ jobs:
           echo "Version: $(./scripts/getver.sh)"
 
       - name: Restore ccache & dl cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             zwrt/.ccache
@@ -182,7 +182,7 @@ jobs:
       - name: Update & install feeds
         working-directory: zwrt
         env:
-          PLUGIN_LXC: ${{ inputs.lxc == true }}
+          PLUGIN_LXC: ${{ github.event_name == 'workflow_dispatch' && inputs.lxc }}
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
@@ -192,7 +192,7 @@ jobs:
           fi
 
       - name: Point fwupdate OTA repo to this repository
-        if: inputs.fwupdate != false
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.fwupdate }}
         working-directory: zwrt
         run: |
           sed -i "s|option repo 'cnjn/immortalwrt'|option repo '${{ github.repository }}'|" \
@@ -204,17 +204,18 @@ jobs:
       - name: Configure F7005MV3 with selected plugins
         working-directory: zwrt
         env:
-          PLUGIN_ZTE_AUDIT: ${{ inputs.zte_audit != false }}
-          PLUGIN_ZTE_IPTV: ${{ inputs.zte_iptv != false }}
-          PLUGIN_LUMEN: ${{ inputs.lumen != false }}
-          PLUGIN_DAE: ${{ inputs.dae != false }}
-          PLUGIN_MCFAST: ${{ inputs.mcfast != false }}
-          PLUGIN_FWUPDATE: ${{ inputs.fwupdate != false }}
-          PLUGIN_ZMESH: ${{ inputs.zmesh == true }}
-          PLUGIN_LXC: ${{ inputs.lxc == true }}
-          PLUGIN_PRISM: ${{ inputs.prism == true }}
-          PLUGIN_FLOWPROXY: ${{ inputs.flowproxy == true }}
-          PLUGIN_AEROWRT: ${{ inputs.aerowrt == true }}
+          EVENT_NAME: ${{ github.event_name }}
+          PLUGIN_ZTE_AUDIT: ${{ github.event_name != 'workflow_dispatch' || inputs.zte_audit }}
+          PLUGIN_ZTE_IPTV: ${{ github.event_name != 'workflow_dispatch' || inputs.zte_iptv }}
+          PLUGIN_LUMEN: ${{ github.event_name != 'workflow_dispatch' || inputs.lumen }}
+          PLUGIN_DAE: ${{ github.event_name != 'workflow_dispatch' || inputs.dae }}
+          PLUGIN_MCFAST: ${{ github.event_name != 'workflow_dispatch' || inputs.mcfast }}
+          PLUGIN_FWUPDATE: ${{ github.event_name != 'workflow_dispatch' || inputs.fwupdate }}
+          PLUGIN_ZMESH: ${{ github.event_name == 'workflow_dispatch' && inputs.zmesh }}
+          PLUGIN_LXC: ${{ github.event_name == 'workflow_dispatch' && inputs.lxc }}
+          PLUGIN_PRISM: ${{ github.event_name == 'workflow_dispatch' && inputs.prism }}
+          PLUGIN_FLOWPROXY: ${{ github.event_name == 'workflow_dispatch' && inputs.flowproxy }}
+          PLUGIN_AEROWRT: ${{ github.event_name == 'workflow_dispatch' && inputs.aerowrt }}
         run: |
           cat > .config <<'EOF'
           CONFIG_TARGET_zte=y
@@ -249,6 +250,10 @@ jobs:
           [ "$PLUGIN_FLOWPROXY" = "true" ] && add luci-app-flowproxy
           [ "$PLUGIN_AEROWRT" = "true" ] && add luci-theme-aerowrt
           echo "Selected packages:$pkgs"
+          if [ "$EVENT_NAME" = "schedule" ] && [ -z "$pkgs" ]; then
+            echo "::error::Scheduled build selected no plugins; inputs defaults are not applied on schedule"
+            exit 1
+          fi
 
           make defconfig
 
