@@ -6,6 +6,7 @@ ZTE F7005MV3 的 ZWRT 固件自动编译仓库（插件版）。
 - 每天北京时间 01:00 检查上游新提交，有更新才编译，定时构建使用下表的默认勾选插件；也可手动触发（可强制重编，并可自由勾选本次编译的插件）
 - fwupdate 的 OTA 仓库已指向本仓库，可在路由器后台在线升级
 - Release 附带固件、`.config`、manifest 和 `sha256sums.txt` 校验文件
+- 每次构建实际选了哪些可选插件（手动勾选或定时默认）会记录在 Release 说明、附件 `*.selected-plugins.md` 和 Actions 运行页的 Summary 里，可直接查看
 
 ## 默认勾选的插件
 
